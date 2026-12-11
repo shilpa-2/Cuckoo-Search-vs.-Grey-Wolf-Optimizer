@@ -2,6 +2,14 @@
 
 An interactive web-based 2D continuous optimization simulation comparing **Cuckoo Search (CS)** and **Grey Wolf Optimizer (GWO)** across classic mathematical benchmark landscapes, featuring nature-inspired emoji agent markers (`🪺`, `🪹`, `🐺`, `👑`) and a Python FastAPI backend.
 
+## 🌐 Live Demo
+
+Experience the interactive simulation here:
+
+[Launch Cuckoo Search vs. Grey Wolf Optimizer](https://cuckoo-gwo-simulation.onrender.com)
+
+The simulation is publicly deployed and can be accessed directly through this link.
+
 ## Features
 
 - **Side-by-Side 2D Contour Landscapes**: Real-time visualization of Cuckoo Search nests (`🪺`), abandoned nests (`🪹`), Lévy flight jump arcs, and Grey Wolf Optimizer pack hierarchy (`🐺👑 α`, `🐺 β`, `🐺 δ`, `🐺 ω`) with encircling triangle.
