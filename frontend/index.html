@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cuckoo Search vs. Grey Wolf Optimizer — Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Editorial nature-inspired palette: crisp parchment/ivory base with terracotta & forest-slate accents */
+    body {
+      background-color: #faf8f5;
+      color: #1c2421;
+      overflow-x: hidden;
+    }
+
+    canvas.sim-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    input[type="range"] {
+      accent-color: #2c4c47;
+      cursor: pointer;
+    }
+
+    .emoji-glyph {
+      font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+  <!-- Header Bar -->
+  <header class="border-b border-stone-300 bg-[#fffdfa]">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Dual Nature Emblem: Cuckoo Wing + Wolf Crest -->
+        <div class="w-9 h-9 rounded-lg border border-stone-300 bg-stone-100 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M5 19C9 13 14 11 19 11C16 14 15 17 16 20C12 19 8 19 5 19Z" fill="#c2592b" />
+            <path d="M18 9L21 5L23 10L27 8L25 14L28 18L22 23L17 20L18 9Z" fill="#2b4c59" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-semibold text-stone-900 tracking-tight">
+            Cuckoo Search vs. Grey Wolf Optimizer
+          </h1>
+          <p class="text-xs text-stone-600">
+            Nature-Inspired 2D Minimization — Brood Parasitism &amp; Lévy Flights vs. Hierarchical Pack Encircling
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-md border border-stone-300 bg-stone-100/80 text-stone-800">
+          Iter: <strong id="iterBadge">0 / 60</strong>
+        </span>
+        <span id="statusBadge" class="px-2.5 py-1 rounded-md border border-stone-300 bg-amber-50/80 text-stone-800">
+          Ready
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4 space-y-4">
+    <!-- Control Strip -->
+    <section class="rounded-lg border border-stone-300 bg-[#fffdfa] p-3.5 shadow-xs">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+        <!-- Transport Buttons -->
+        <div class="lg:col-span-3 flex items-center gap-2">
+          <button
+            id="playPauseBtn"
+            type="button"
+            class="px-4 py-1.5 rounded-md border border-[#24423d] bg-[#2c4c47] hover:bg-[#223b37] text-white text-xs font-medium transition cursor-pointer"
+          >
+            Run
+          </button>
+          <button
+            id="stepBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-md border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium transition cursor-pointer"
+          >
+            Step +1
+          </button>
+          <button
+            id="resetBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-md border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium transition cursor-pointer"
+          >
+            Reset
+          </button>
+        </div>
+
+        <!-- Objective Function Selector -->
+        <div class="lg:col-span-5 flex flex-col sm:flex-row sm:items-center gap-2">
+          <label for="benchmarkSelect" class="text-xs font-medium text-stone-700 whitespace-nowrap">
+            Landscape:
+          </label>
+          <select
+            id="benchmarkSelect"
+            class="w-full rounded-md border border-stone-300 bg-white text-xs text-stone-900 px-2.5 py-1.5 focus:outline-none focus:border-[#2c4c47]"
+          >
+            <option value="rastrigin">Rastrigin (Multimodal, min = 0 at (0, 0), [-5.12, 5.12])</option>
+            <option value="ackley">Ackley (Steep Funnel, min = 0 at (0, 0), [-5, 5])</option>
+            <option value="sphere">Sphere (Unimodal Bowl, min = 0 at (0, 0), [-5.12, 5.12])</option>
+          </select>
+        </div>
+
+        <!-- Max Iterations Control (Slider + Numeric Input) -->
+        <div class="lg:col-span-4 flex items-center gap-2">
+          <label for="maxIterInput" class="text-xs font-medium text-stone-700 whitespace-nowrap">
+            Max Iterations:
+          </label>
+          <input id="maxIterSlider" type="range" min="20" max="200" step="5" value="60" class="w-full" />
+          <input
+            id="maxIterInput"
+            type="number"
+            min="20"
+            max="200"
+            step="1"
+            value="60"
+            class="w-16 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs font-mono text-stone-900 text-right focus:outline-none focus:border-[#2c4c47]"
+          />
+        </div>
+      </div>
+
+      <!-- Secondary Parameter Row -->
+      <div class="mt-3 pt-2.5 border-t border-stone-200 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center text-xs">
+        <!-- Population Size -->
+        <div class="flex items-center gap-2">
+          <label for="popSlider" class="font-medium text-stone-700 whitespace-nowrap">
+            Agents (N):
+          </label>
+          <input id="popSlider" type="range" min="10" max="60" step="5" value="25" class="w-full" />
+          <span id="popValue" class="font-mono text-stone-800 w-8 text-right">25</span>
+        </div>
+
+        <!-- CS Abandonment Probability -->
+        <div class="flex items-center gap-2">
+          <label for="paSlider" class="font-medium text-stone-700 whitespace-nowrap">
+            CS Abandon (p<sub>a</sub>):
+          </label>
+          <input id="paSlider" type="range" min="0.05" max="0.60" step="0.05" value="0.25" class="w-full" />
+          <span id="paValue" class="font-mono text-stone-800 w-10 text-right">0.25</span>
+        </div>
+
+        <!-- Speed Control -->
+        <div class="flex items-center gap-2">
+          <label for="speedSlider" class="font-medium text-stone-700 whitespace-nowrap">
+            Speed:
+          </label>
+          <input id="speedSlider" type="range" min="1" max="25" step="1" value="3" class="w-full" />
+          <span id="speedValue" class="font-mono text-stone-800 w-16 text-right">3 iter/s</span>
+        </div>
+      </div>
+
+      <div class="mt-2.5 pt-2 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 font-mono">
+        <span id="benchmarkFormula">f(x,y) = 20 + Σ[xᵢ² − 10cos(2πxᵢ)]</span>
+        <span id="summarySpec">N = 25 • Max Iter = 60 • CS pₐ = 0.25 • GWO a: 2.00 → 0.00</span>
+      </div>
+    </section>
+
+    <!-- Side-by-Side 2D Contour Landscapes -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- Cuckoo Search Landscape -->
+      <div class="rounded-lg border border-stone-300 bg-[#fffdfa] p-3.5 flex flex-col">
+        <div class="flex items-start justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2.5">
+            <!-- Cuckoo Bird & Nest SVG Icon -->
+            <div class="w-8 h-8 rounded-md border border-amber-300 bg-amber-50 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5 text-[#b45309]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 15c3-5 7-7 12-7-2 2.5-2.5 5-2 7.5-3.5-1-6.5-1-10-.5z" fill="#d97706" fill-opacity="0.2" />
+                <path d="M16 8l3-1.5-1.5 3" />
+                <path d="M5 19c3.5 1.8 10.5 1.8 14 0" />
+                <ellipse cx="12" cy="17.5" rx="2.2" ry="1.5" fill="#b45309" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-stone-900">Cuckoo Search (CS)</h2>
+              <p class="text-xs text-stone-600">Host nests, Lévy flight arcs, &amp; p<sub>a</sub> nest abandonment</p>
+            </div>
+          </div>
+          <div class="text-right font-mono text-xs">
+            <span class="text-stone-500">Best f:</span>
+            <strong id="csBestFitness" class="text-[#9a3412]">—</strong>
+          </div>
+        </div>
+
+        <div class="relative w-full aspect-square max-h-[400px] mx-auto rounded border border-stone-300 bg-stone-50 overflow-hidden">
+          <canvas id="csCanvas" class="sim-canvas"></canvas>
+        </div>
+
+        <!-- Legend + Metrics -->
+        <div class="mt-2.5 pt-2 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-stone-700">
+          <div class="flex items-center gap-3 font-sans text-[11px] text-stone-600">
+            <span class="inline-flex items-center gap-1">
+              <span class="emoji-glyph text-sm leading-none" aria-hidden="true">🪺</span> Nest
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-3 border-t border-dashed border-amber-900 inline-block"></span> Lévy Jump
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="emoji-glyph text-sm leading-none" aria-hidden="true">🪹</span> Abandoned
+            </span>
+          </div>
+          <div>
+            <span>Best: <strong id="csBestCoords">(0.00, 0.00)</strong></span>
+            <span class="ml-2 text-stone-600">Mean: <strong id="csMeanFitness">—</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grey Wolf Optimizer Landscape -->
+      <div class="rounded-lg border border-stone-300 bg-[#fffdfa] p-3.5 flex flex-col">
+        <div class="flex items-start justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2.5">
+            <!-- Grey Wolf Silhouette SVG Icon -->
+            <div class="w-8 h-8 rounded-md border border-slate-300 bg-slate-100 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5 text-[#1e3a5f]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 4l2.5 4.5h7L18 4l1.5 6.5L17 16l-5 4-5-4-2.5-5.5L6 4z" fill="#2b4c59" fill-opacity="0.18" />
+                <circle cx="9.5" cy="11.5" r="0.8" fill="currentColor" />
+                <circle cx="14.5" cy="11.5" r="0.8" fill="currentColor" />
+                <path d="M10.5 15l1.5 1.2 1.5-1.2" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-stone-900">Grey Wolf Optimizer (GWO)</h2>
+              <p class="text-xs text-stone-600">Pack encircling led by α, β, and δ hierarchy</p>
+            </div>
+          </div>
+          <div class="text-right font-mono text-xs">
+            <span class="text-stone-500">Best f:</span>
+            <strong id="gwoBestFitness" class="text-[#1e3a5f]">—</strong>
+          </div>
+        </div>
+
+        <div class="relative w-full aspect-square max-h-[400px] mx-auto rounded border border-stone-300 bg-stone-50 overflow-hidden">
+          <canvas id="gwoCanvas" class="sim-canvas"></canvas>
+          <div id="gwoOverlay" class="absolute inset-0 pointer-events-none overflow-hidden z-10" aria-hidden="true"></div>
+        </div>
+
+        <!-- Legend + Metrics -->
+        <div class="mt-2.5 pt-2 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-stone-700">
+          <div class="flex items-center gap-2.5 font-sans text-[11px] text-stone-600">
+            <span class="inline-flex items-center gap-1">
+              <span class="emoji-glyph text-sm leading-none" aria-hidden="true">🐺👑</span> α
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="emoji-glyph text-sm leading-none" aria-hidden="true">🐺</span> β
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="emoji-glyph text-sm leading-none" aria-hidden="true">🐺</span> δ
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="emoji-glyph text-sm leading-none" aria-hidden="true">🐺</span> ω
+            </span>
+          </div>
+          <div>
+            <span>α: <strong id="gwoBestCoords">(0.00, 0.00)</strong></span>
+            <span class="ml-2 text-stone-600">Mean: <strong id="gwoMeanFitness">—</strong> • a=<strong id="gwoParamA">2.00</strong></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lower Section: Live Convergence Plot + Iteration Comparison Table -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Convergence Plot (5 cols) -->
+      <div class="lg:col-span-5 rounded-lg border border-stone-300 bg-[#fffdfa] p-3.5 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 class="text-sm font-semibold text-stone-900">Best Fitness per Iteration</h2>
+            <p class="text-xs text-stone-600">Lower f(x, y) indicates closer convergence to global minimum</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs font-medium">
+            <span class="inline-flex items-center gap-1.5 text-[#9a3412]">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <ellipse cx="12" cy="13" rx="4.5" ry="6" fill="currentColor" fill-opacity="0.25" />
+              </svg>
+              CS
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-[#1e3a5f]">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M6 5l3 4h6l3-4 1 7-7 6-7-6 1-7z" fill="currentColor" fill-opacity="0.25" />
+              </svg>
+              GWO
+            </span>
+          </div>
+        </div>
+
+        <div class="relative w-full h-64 rounded border border-stone-300 bg-white overflow-hidden">
+          <canvas id="chartCanvas" class="sim-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Iteration-by-Iteration Comparison Table (7 cols) -->
+      <div class="lg:col-span-7 rounded-lg border border-stone-300 bg-[#fffdfa] p-3.5 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 class="text-sm font-semibold text-stone-900">Iteration-by-Iteration Comparison Log</h2>
+            <p class="text-xs text-stone-600">Live comparison of best and population mean fitness at each step</p>
+          </div>
+          <span class="text-xs font-mono text-stone-600">
+            Lower Overall: <strong id="overallBetter" class="text-stone-900">Tie</strong>
+          </span>
+        </div>
+
+        <div class="border border-stone-300 rounded overflow-y-auto h-64 bg-white">
+          <table class="w-full text-left border-collapse font-mono text-xs">
+            <thead class="bg-stone-100 text-stone-800 border-b border-stone-300 sticky top-0">
+              <tr>
+                <th class="py-2 px-2.5 font-semibold">Iter</th>
+                <th class="py-2 px-2.5 font-semibold text-[#9a3412]">CS Best</th>
+                <th class="py-2 px-2.5 font-semibold">CS Mean</th>
+                <th class="py-2 px-2.5 font-semibold text-[#1e3a5f]">GWO Best</th>
+                <th class="py-2 px-2.5 font-semibold">GWO Mean</th>
+                <th class="py-2 px-2.5 font-semibold">Lower At Iter</th>
+              </tr>
+            </thead>
+            <tbody id="comparisonTableBody" class="divide-y divide-stone-200 text-stone-700">
+              <tr>
+                <td colspan="6" class="py-6 px-3 text-center text-stone-500 font-sans">
+                  Press <strong>Run</strong> or <strong>Step +1</strong> to record iteration comparisons.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * Cuckoo Search (CS) vs. Grey Wolf Optimizer (GWO)
+     * 2D Continuous Minimization Simulation (FastAPI-backed)
+     */
+    (function () {
+      const HEATMAP_RES = 130;
+      const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
+      const SESSION_ID =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `sim-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+      const BENCHMARKS = {
+        rastrigin: {
+          name: 'Rastrigin',
+          domain: [-5.12, 5.12],
+          formula: 'f(x,y) = 20 + Σ[xᵢ² − 10cos(2πxᵢ)]',
+          eval(x, y) {
+            return 20.0 + (x * x - 10.0 * Math.cos(2.0 * Math.PI * x)) + (y * y - 10.0 * Math.cos(2.0 * Math.PI * y));
+          },
+        },
+        ackley: {
+          name: 'Ackley',
+          domain: [-5, 5],
+          formula: 'f(x,y) = −20exp(−0.2√(0.5(x²+y²))) − exp(0.5(cos(2πx)+cos(2πy))) + 20 + e',
+          eval(x, y) {
+            const term1 = -20.0 * Math.exp(-0.2 * Math.sqrt(0.5 * (x * x + y * y)));
+            const term2 = -Math.exp(0.5 * (Math.cos(2.0 * Math.PI * x) + Math.cos(2.0 * Math.PI * y)));
+            return term1 + term2 + 20.0 + Math.E;
+          },
+        },
+        sphere: {
+          name: 'Sphere',
+          domain: [-5.12, 5.12],
+          formula: 'f(x,y) = x² + y²',
+          eval(x, y) {
+            return x * x + y * y;
+          },
+        },
+      };
+
+      const heatmapCanvas = document.createElement('canvas');
+
+      const state = {
+        benchmarkKey: 'rastrigin',
+        nAgents: 25,
+        maxIter: 60,
+        pa: 0.25,
+        speed: 3,
+        iteration: 0,
+        isRunning: false,
+        isStepping: false,
+        accumulatedTime: 0,
+        lastFrameTime: 0,
+        cs: {
+          nests: [],
+          jumps: [],
+          abandoned: [],
+          best: { x: 0, y: 0, fitness: Infinity },
+          mean: 0,
+          history: [],
+        },
+        gwo: {
+          wolves: [],
+          alpha: { x: 0, y: 0, fitness: Infinity },
+          beta: { x: 0, y: 0, fitness: Infinity },
+          delta: { x: 0, y: 0, fitness: Infinity },
+          paramA: 2.0,
+          best: { x: 0, y: 0, fitness: Infinity },
+          mean: 0,
+          history: [],
+        },
+        comparisonRows: [],
+      };
+
+      const dom = {
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        stepBtn: document.getElementById('stepBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+        benchmarkSelect: document.getElementById('benchmarkSelect'),
+        benchmarkFormula: document.getElementById('benchmarkFormula'),
+        summarySpec: document.getElementById('summarySpec'),
+        maxIterSlider: document.getElementById('maxIterSlider'),
+        maxIterInput: document.getElementById('maxIterInput'),
+        popSlider: document.getElementById('popSlider'),
+        popValue: document.getElementById('popValue'),
+        paSlider: document.getElementById('paSlider'),
+        paValue: document.getElementById('paValue'),
+        speedSlider: document.getElementById('speedSlider'),
+        speedValue: document.getElementById('speedValue'),
+        iterBadge: document.getElementById('iterBadge'),
+        statusBadge: document.getElementById('statusBadge'),
+        csCanvas: document.getElementById('csCanvas'),
+        gwoCanvas: document.getElementById('gwoCanvas'),
+        gwoOverlay: document.getElementById('gwoOverlay'),
+        chartCanvas: document.getElementById('chartCanvas'),
+        csBestFitness: document.getElementById('csBestFitness'),
+        csBestCoords: document.getElementById('csBestCoords'),
+        csMeanFitness: document.getElementById('csMeanFitness'),
+        gwoBestFitness: document.getElementById('gwoBestFitness'),
+        gwoBestCoords: document.getElementById('gwoBestCoords'),
+        gwoMeanFitness: document.getElementById('gwoMeanFitness'),
+        gwoParamA: document.getElementById('gwoParamA'),
+        comparisonTableBody: document.getElementById('comparisonTableBody'),
+        overallBetter: document.getElementById('overallBetter'),
+      };
+
+      // =========================================================================
+      // Contour Heatmap Cache (Visual Background)
+      // =========================================================================
+      function buildHeatmap() {
+        const bench = BENCHMARKS[state.benchmarkKey];
+        const [minD, maxD] = bench.domain;
+        const span = maxD - minD;
+
+        const grid = new Float32Array(HEATMAP_RES * HEATMAP_RES);
+        let minF = Infinity;
+        let maxF = -Infinity;
+
+        for (let r = 0; r < HEATMAP_RES; r++) {
+          const y = maxD - (r / (HEATMAP_RES - 1)) * span;
+          for (let c = 0; c < HEATMAP_RES; c++) {
+            const x = minD + (c / (HEATMAP_RES - 1)) * span;
+            const f = bench.eval(x, y);
+            grid[r * HEATMAP_RES + c] = f;
+            if (f < minF) minF = f;
+            if (f > maxF) maxF = f;
+          }
+        }
+
+        const denom = Math.max(1e-9, maxF - minF);
+        heatmapCanvas.width = HEATMAP_RES;
+        heatmapCanvas.height = HEATMAP_RES;
+        const ctx = heatmapCanvas.getContext('2d');
+        const img = ctx.createImageData(HEATMAP_RES, HEATMAP_RES);
+
+        for (let r = 0; r < HEATMAP_RES; r++) {
+          for (let c = 0; c < HEATMAP_RES; c++) {
+            const t = Math.pow((grid[r * HEATMAP_RES + c] - minF) / denom, 0.6);
+            // Muted academic colormap: soft blue -> teal -> sand/amber
+            const red = Math.round(70 + t * 165);
+            const green = Math.round(130 + (1 - Math.abs(t - 0.5) * 1.4) * 65);
+            const blue = Math.round(205 - t * 135);
+            const contourLine = ((t * 9) % 1) < 0.055 ? 0.8 : 1.0;
+
+            const idx = (r * HEATMAP_RES + c) * 4;
+            img.data[idx] = Math.max(0, Math.min(255, Math.round(red * contourLine)));
+            img.data[idx + 1] = Math.max(0, Math.min(255, Math.round(green * contourLine)));
+            img.data[idx + 2] = Math.max(0, Math.min(255, Math.round(blue * contourLine)));
+            img.data[idx + 3] = 225;
+          }
+        }
+
+        ctx.putImageData(img, 0, 0);
+      }
+
+      // =========================================================================
+      // Backend API Synchronization
+      // =========================================================================
+      function applyServerState(data) {
+        state.benchmarkKey = data.benchmarkKey;
+        state.nAgents = data.nAgents;
+        state.maxIter = data.maxIter;
+        state.pa = data.pa;
+        state.iteration = data.iteration;
+        state.cs = data.cs;
+        state.gwo = data.gwo;
+        state.comparisonRows = data.comparisonRows || [];
+      }
+
+      async function initSimulation() {
+        state.accumulatedTime = 0;
+        const res = await fetch('/api/simulation/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: SESSION_ID,
+            benchmarkKey: state.benchmarkKey,
+            nAgents: state.nAgents,
+            maxIter: state.maxIter,
+            pa: state.pa,
+          }),
+        });
+        if (!res.ok) {
+          throw new Error(`Init failed: ${res.status}`);
+        }
+        const data = await res.json();
+        applyServerState(data);
+        updateUI();
+      }
+
+      async function stepIteration() {
+        if (state.isStepping) return;
+        if (state.iteration >= state.maxIter) {
+          setRunning(false);
+          updateUI();
+          return;
+        }
+
+        state.isStepping = true;
+        try {
+          const res = await fetch('/api/simulation/step', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sessionId: SESSION_ID,
+              pa: state.pa,
+            }),
+          });
+          if (!res.ok) {
+            throw new Error(`Step failed: ${res.status}`);
+          }
+          const data = await res.json();
+          applyServerState(data);
+
+          if (state.iteration >= state.maxIter) {
+            setRunning(false);
+          } else {
+            updateUI();
+          }
+        } finally {
+          state.isStepping = false;
+        }
+      }
+
+      async function syncPaConfig() {
+        await fetch('/api/simulation/config', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: SESSION_ID,
+            pa: state.pa,
+          }),
+        });
+      }
+
+      // =========================================================================
+      // Canvas Drawing & Emoji Helpers
+      // =========================================================================
+      function toCanvasCoords(x, y, width, height) {
+        const [minD, maxD] = BENCHMARKS[state.benchmarkKey].domain;
+        const span = maxD - minD;
+        const pad = 24;
+        const w = Math.max(40, width - pad * 2);
+        const h = Math.max(40, height - pad * 2);
+        return {
+          cx: pad + ((x - minD) / span) * w,
+          cy: pad + ((maxD - y) / span) * h,
+          pad,
+          w,
+          h,
+        };
+      }
+
+      function drawEmoji(ctx, emoji, x, y, sizePx, options = {}) {
+        const {
+          shadowColor = 'rgba(255, 255, 255, 0.95)',
+          shadowBlur = 4,
+        } = options;
+        ctx.save();
+        ctx.globalAlpha = 1.0;
+        ctx.font = `${sizePx}px ${EMOJI_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = shadowColor;
+        ctx.shadowBlur = shadowBlur;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.fillText(emoji, x, y);
+        ctx.restore();
+      }
+
+      const WOLF_EMOJI_OPTS = {
+        shadowColor: 'rgba(15, 23, 42, 0.85)',
+        shadowBlur: 3,
+      };
+
+      const CROWN_EMOJI_OPTS = {
+        shadowColor: 'rgba(15, 23, 42, 0.85)',
+        shadowBlur: 2.5,
+      };
+
+      function drawHierarchyLabel(ctx, label, x, y) {
+        ctx.save();
+        ctx.font = 'bold 11px "Inter", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255, 253, 250, 0.9)';
+        ctx.strokeText(label, x, y);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(label, x, y);
+        ctx.restore();
+      }
+
+      function drawLandscapeBase(ctx, width, height) {
+        const [minD, maxD] = BENCHMARKS[state.benchmarkKey].domain;
+        const pad = 24;
+        const w = Math.max(40, width - pad * 2);
+        const h = Math.max(40, height - pad * 2);
+
+        ctx.drawImage(heatmapCanvas, pad, pad, w, h);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pad, pad, w, h);
+
+        // Global minimum marker at (0, 0)
+        const origin = toCanvasCoords(0, 0, width, height);
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(origin.cx, origin.cy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${minD}`, pad, height - 7);
+        ctx.textAlign = 'right';
+        ctx.fillText(`${maxD}`, pad + w, height - 7);
+      }
+
+      function drawOriginInset(ctx, width, agents, mode) {
+        // Zoomed 20x micro-view around (0, 0) so late-iteration clustering remains visible
+        const boxSize = 76;
+        const boxX = width - 24 - boxSize - 6;
+        const boxY = 30;
+        const zoomSpan = 0.25; // [-0.25, 0.25] around origin
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 253, 250, 0.92)';
+        ctx.fillRect(boxX, boxY, boxSize, boxSize);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(boxX, boxY, boxSize, boxSize);
+
+        // Clip agent emojis inside the inset box
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(boxX + 1, boxY + 1, boxSize - 2, boxSize - 2);
+        ctx.clip();
+
+        // Crosshairs at (0,0)
+        const midX = boxX + boxSize / 2;
+        const midY = boxY + boxSize / 2;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(boxX, midY);
+        ctx.lineTo(boxX + boxSize, midY);
+        ctx.moveTo(midX, boxY);
+        ctx.lineTo(midX, boxY + boxSize);
+        ctx.stroke();
+
+        // Origin reference marker
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(midX, midY, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (mode === 'cs') {
+          agents.forEach((a) => {
+            if (Math.abs(a.x) > zoomSpan || Math.abs(a.y) > zoomSpan) return;
+            const px = midX + (a.x / zoomSpan) * (boxSize / 2);
+            const py = midY - (a.y / zoomSpan) * (boxSize / 2);
+            drawEmoji(ctx, '🪺', px, py, 10);
+          });
+        } else {
+          const rankOrder = { omega: 0, delta: 1, beta: 2, alpha: 3 };
+          const ordered = [...agents].sort(
+            (a, b) => (rankOrder[a.role] || 0) - (rankOrder[b.role] || 0)
+          );
+          ordered.forEach((a) => {
+            if (Math.abs(a.x) > zoomSpan || Math.abs(a.y) > zoomSpan) return;
+            const px = midX + (a.x / zoomSpan) * (boxSize / 2);
+            const py = midY - (a.y / zoomSpan) * (boxSize / 2);
+            if (a.role === 'alpha') {
+              drawEmoji(ctx, '🐺', px, py, 11, WOLF_EMOJI_OPTS);
+              drawEmoji(ctx, '👑', px, py - 8, 8, CROWN_EMOJI_OPTS);
+            } else {
+              drawEmoji(ctx, '🐺', px, py, 10, WOLF_EMOJI_OPTS);
+            }
+          });
+        }
+
+        ctx.restore();
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('Origin ±0.25', boxX + 4, boxY + 10);
+        ctx.restore();
+      }
+
+      function renderCSCanvas() {
+        const canvas = dom.csCanvas;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const w = Math.round(rect.width * dpr);
+        const h = Math.round(rect.height * dpr);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        drawLandscapeBase(ctx, rect.width, rect.height);
+
+        const pad = 24;
+        const plotW = Math.max(40, rect.width - pad * 2);
+        const plotH = Math.max(40, rect.height - pad * 2);
+
+        // Lévy flight jump arcs
+        ctx.strokeStyle = 'rgba(120, 53, 15, 0.72)';
+        ctx.lineWidth = 1.15;
+        ctx.setLineDash([4, 3]);
+        state.cs.jumps.forEach((j) => {
+          const p1 = toCanvasCoords(j.fromX, j.fromY, rect.width, rect.height);
+          const p2 = toCanvasCoords(j.toX, j.toY, rect.width, rect.height);
+          const midX = (p1.cx + p2.cx) * 0.5 - (p2.cy - p1.cy) * 0.14;
+          const midY = (p1.cy + p2.cy) * 0.5 + (p2.cx - p1.cx) * 0.14;
+          ctx.beginPath();
+          ctx.moveTo(p1.cx, p1.cy);
+          ctx.quadraticCurveTo(midX, midY, p2.cx, p2.cy);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+
+        // Clip emojis cleanly to plot region (with slight margin for boundary agents)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(pad - 10, pad - 10, plotW + 20, plotH + 20);
+        ctx.clip();
+
+        // Abandoned nests (empty nest emoji)
+        state.cs.abandoned.forEach((ab) => {
+          const pt = toCanvasCoords(ab.x, ab.y, rect.width, rect.height);
+          drawEmoji(ctx, '🪹', pt.cx, pt.cy, 15);
+        });
+
+        // Host nests (nest emoji)
+        state.cs.nests.forEach((n) => {
+          const pt = toCanvasCoords(n.x, n.y, rect.width, rect.height);
+          drawEmoji(ctx, '🪺', pt.cx, pt.cy, 16);
+        });
+
+        ctx.restore();
+
+        drawOriginInset(ctx, rect.width, state.cs.nests, 'cs');
+
+        ctx.restore();
+      }
+
+      function renderGWOCanvas() {
+        const canvas = dom.gwoCanvas;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const w = Math.round(rect.width * dpr);
+        const h = Math.round(rect.height * dpr);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        drawLandscapeBase(ctx, rect.width, rect.height);
+
+        const pad = 24;
+        const plotW = Math.max(40, rect.width - pad * 2);
+        const plotH = Math.max(40, rect.height - pad * 2);
+
+        // Subtle encircling triangle connecting alpha, beta, and delta leaders
+        const aPt = toCanvasCoords(state.gwo.alpha.x, state.gwo.alpha.y, rect.width, rect.height);
+        const bPt = toCanvasCoords(state.gwo.beta.x, state.gwo.beta.y, rect.width, rect.height);
+        const dPt = toCanvasCoords(state.gwo.delta.x, state.gwo.delta.y, rect.width, rect.height);
+
+        ctx.beginPath();
+        ctx.moveTo(aPt.cx, aPt.cy);
+        ctx.lineTo(bPt.cx, bPt.cy);
+        ctx.lineTo(dPt.cx, dPt.cy);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(30, 58, 95, 0.10)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(30, 58, 95, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Render wolf emojis in the HTML DOM overlay above the canvas
+        const overlay = dom.gwoOverlay;
+        if (overlay) {
+          const rankOrder = { omega: 0, delta: 1, beta: 2, alpha: 3 };
+          const zIndexByRole = { omega: 10, delta: 20, beta: 30, alpha: 40 };
+          const orderedWolves = [...state.gwo.wolves].sort(
+            (a, b) => (rankOrder[a.role] || 0) - (rankOrder[b.role] || 0)
+          );
+
+          const frag = document.createDocumentFragment();
+          orderedWolves.forEach((wolf) => {
+            const pt = toCanvasCoords(wolf.x, wolf.y, rect.width, rect.height);
+            const sizePx = wolf.role === 'alpha' ? 24 : 21;
+            const zIndex = zIndexByRole[wolf.role] || 10;
+
+            const marker = document.createElement('span');
+            marker.className = 'absolute select-none';
+            marker.style.left = `${pt.cx}px`;
+            marker.style.top = `${pt.cy}px`;
+            marker.style.transform = 'translate(-50%, -50%)';
+            marker.style.zIndex = String(zIndex);
+            marker.style.lineHeight = '1';
+
+            const wolfSpan = document.createElement('span');
+            wolfSpan.textContent = '🐺';
+            wolfSpan.style.fontFamily = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+            wolfSpan.style.fontSize = `${sizePx}px`;
+            wolfSpan.style.lineHeight = '1';
+            wolfSpan.style.display = 'inline-block';
+            wolfSpan.style.filter = 'drop-shadow(0 1px 2px rgba(15, 23, 42, 0.55))';
+            marker.appendChild(wolfSpan);
+
+            if (wolf.role === 'alpha') {
+              const crownSpan = document.createElement('span');
+              crownSpan.textContent = '👑';
+              crownSpan.style.fontFamily = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+              crownSpan.style.fontSize = '13px';
+              crownSpan.style.lineHeight = '1';
+              crownSpan.style.position = 'absolute';
+              crownSpan.style.left = '50%';
+              crownSpan.style.top = '-11px';
+              crownSpan.style.transform = 'translateX(-50%)';
+              crownSpan.style.filter = 'drop-shadow(0 1px 1.5px rgba(15, 23, 42, 0.55))';
+              marker.appendChild(crownSpan);
+            }
+
+            if (wolf.role === 'alpha' || wolf.role === 'beta' || wolf.role === 'delta') {
+              const labelText = wolf.role === 'alpha' ? 'α' : wolf.role === 'beta' ? 'β' : 'δ';
+              const labelSpan = document.createElement('span');
+              labelSpan.textContent = labelText;
+              labelSpan.style.position = 'absolute';
+              labelSpan.style.left = '100%';
+              labelSpan.style.top = '50%';
+              labelSpan.style.transform = 'translateY(-50%)';
+              labelSpan.style.marginLeft = '3px';
+              labelSpan.style.fontSize = '11px';
+              labelSpan.style.fontWeight = '700';
+              labelSpan.style.color = '#0f172a';
+              labelSpan.style.textShadow =
+                '-1px -1px 0 #fffdfa, 1px -1px 0 #fffdfa, -1px 1px 0 #fffdfa, 1px 1px 0 #fffdfa';
+              marker.appendChild(labelSpan);
+            }
+
+            frag.appendChild(marker);
+          });
+
+          overlay.replaceChildren(frag);
+        }
+
+        drawOriginInset(ctx, rect.width, state.gwo.wolves, 'gwo');
+
+        ctx.restore();
+      }
+
+      function renderChart() {
+        const canvas = dom.chartCanvas;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const w = Math.round(rect.width * dpr);
+        const h = Math.round(rect.height * dpr);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const padL = 46;
+        const padR = 14;
+        const padT = 12;
+        const padB = 26;
+        const plotW = Math.max(40, rect.width - padL - padR);
+        const plotH = Math.max(40, rect.height - padT - padB);
+
+        const allVals = [...state.cs.history, ...state.gwo.history].filter(Number.isFinite);
+        const maxY = allVals.length ? Math.max(...allVals, 1) : 10;
+        const xSpan = Math.max(1, state.maxIter);
+
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        for (let i = 0; i <= 4; i++) {
+          const frac = i / 4;
+          const yPos = padT + plotH * (1 - frac);
+          ctx.strokeStyle = '#e7e5e4';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padL, yPos);
+          ctx.lineTo(padL + plotW, yPos);
+          ctx.stroke();
+
+          ctx.fillStyle = '#57534e';
+          ctx.fillText((maxY * frac).toFixed(1), padL - 6, yPos + 3);
+        }
+
+        ctx.strokeStyle = '#78716c';
+        ctx.strokeRect(padL, padT, plotW, plotH);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#57534e';
+        ctx.fillText('0', padL, rect.height - 8);
+        ctx.fillText(`${Math.round(state.maxIter / 2)}`, padL + plotW * 0.5, rect.height - 8);
+        ctx.fillText(`${state.maxIter}`, padL + plotW, rect.height - 8);
+
+        function drawCurve(series, color) {
+          if (!series.length) return;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          series.forEach((val, idx) => {
+            const xPos = padL + Math.min(1, idx / xSpan) * plotW;
+            const yPos = padT + (1 - Math.max(0, Math.min(1, val / maxY))) * plotH;
+            if (idx === 0) ctx.moveTo(xPos, yPos);
+            else ctx.lineTo(xPos, yPos);
+          });
+          ctx.stroke();
+        }
+
+        drawCurve(state.cs.history, '#c2592b');
+        drawCurve(state.gwo.history, '#1e3a5f');
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // UI & Table Rendering
+      // =========================================================================
+      function fmt(val) {
+        if (!Number.isFinite(val)) return '—';
+        if (val < 0.001) return val.toExponential(2);
+        return val.toFixed(3);
+      }
+
+      function renderComparisonTable() {
+        if (!state.comparisonRows.length) {
+          dom.comparisonTableBody.innerHTML =
+            '<tr><td colspan="6" class="py-6 px-3 text-center text-stone-500 font-sans">Press <strong>Run</strong> or <strong>Step +1</strong> to record iteration comparisons.</td></tr>';
+          return;
+        }
+
+        dom.comparisonTableBody.innerHTML = state.comparisonRows
+          .map((row) => {
+            const badgeClass =
+              row.better === 'CS'
+                ? 'text-[#9a3412] font-semibold'
+                : row.better === 'GWO'
+                ? 'text-[#1e3a5f] font-semibold'
+                : 'text-stone-600';
+
+            return `
+              <tr class="hover:bg-stone-50">
+                <td class="py-1.5 px-2.5 text-stone-900 font-medium">${row.iter}</td>
+                <td class="py-1.5 px-2.5">${fmt(row.csBest)}</td>
+                <td class="py-1.5 px-2.5 text-stone-600">${fmt(row.csMean)}</td>
+                <td class="py-1.5 px-2.5">${fmt(row.gwoBest)}</td>
+                <td class="py-1.5 px-2.5 text-stone-600">${fmt(row.gwoMean)}</td>
+                <td class="py-1.5 px-2.5 ${badgeClass}">${row.better}</td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      function updateUI() {
+        dom.iterBadge.textContent = `${state.iteration} / ${state.maxIter}`;
+        dom.statusBadge.textContent = state.isRunning
+          ? 'Running'
+          : state.iteration >= state.maxIter
+          ? 'Completed'
+          : state.iteration === 0
+          ? 'Ready'
+          : 'Paused';
+        dom.playPauseBtn.textContent = state.isRunning
+          ? 'Pause'
+          : state.iteration > 0 && state.iteration < state.maxIter
+          ? 'Resume'
+          : 'Run';
+
+        dom.summarySpec.textContent = `N = ${state.nAgents} • Max Iter = ${state.maxIter} • CS pₐ = ${state.pa.toFixed(2)} • GWO a: 2.00 → 0.00`;
+
+        dom.csBestFitness.textContent = fmt(state.cs.best.fitness);
+        dom.csBestCoords.textContent = `(${state.cs.best.x.toFixed(2)}, ${state.cs.best.y.toFixed(2)})`;
+        dom.csMeanFitness.textContent = fmt(state.cs.mean);
+
+        dom.gwoBestFitness.textContent = fmt(state.gwo.best.fitness);
+        dom.gwoBestCoords.textContent = `(${state.gwo.best.x.toFixed(2)}, ${state.gwo.best.y.toFixed(2)})`;
+        dom.gwoMeanFitness.textContent = fmt(state.gwo.mean);
+        dom.gwoParamA.textContent = state.gwo.paramA.toFixed(2);
+
+        const diff = Math.abs(state.cs.best.fitness - state.gwo.best.fitness);
+        dom.overallBetter.textContent =
+          diff < 1e-6 ? 'Tie' : state.cs.best.fitness < state.gwo.best.fitness ? 'CS' : 'GWO';
+
+        renderComparisonTable();
+        renderCSCanvas();
+        renderGWOCanvas();
+        renderChart();
+      }
+
+      async function setRunning(run) {
+        if (run && state.iteration >= state.maxIter) {
+          await initSimulation();
+        }
+        state.isRunning = run;
+        state.accumulatedTime = 0;
+        dom.playPauseBtn.textContent = run
+          ? 'Pause'
+          : state.iteration > 0 && state.iteration < state.maxIter
+          ? 'Resume'
+          : 'Run';
+        updateUI();
+      }
+
+      async function applyMaxIterations(rawVal) {
+        const parsed = parseInt(rawVal, 10);
+        const clamped = Number.isFinite(parsed) ? Math.max(20, Math.min(200, parsed)) : 60;
+        await setRunning(false);
+        state.maxIter = clamped;
+        dom.maxIterSlider.value = String(clamped);
+        dom.maxIterInput.value = String(clamped);
+        await initSimulation();
+      }
+
+      // =========================================================================
+      // Events & Animation Loop
+      // =========================================================================
+      dom.playPauseBtn.addEventListener('click', () => setRunning(!state.isRunning));
+
+      dom.stepBtn.addEventListener('click', async () => {
+        await setRunning(false);
+        await stepIteration();
+      });
+
+      dom.resetBtn.addEventListener('click', async () => {
+        await setRunning(false);
+        await initSimulation();
+      });
+
+      dom.benchmarkSelect.addEventListener('change', async (e) => {
+        await setRunning(false);
+        state.benchmarkKey = e.target.value;
+        dom.benchmarkFormula.textContent = BENCHMARKS[state.benchmarkKey].formula;
+        buildHeatmap();
+        await initSimulation();
+      });
+
+      dom.maxIterSlider.addEventListener('input', (e) => {
+        applyMaxIterations(e.target.value);
+      });
+
+      dom.maxIterInput.addEventListener('change', (e) => {
+        applyMaxIterations(e.target.value);
+      });
+
+      dom.popSlider.addEventListener('input', async (e) => {
+        await setRunning(false);
+        state.nAgents = parseInt(e.target.value, 10);
+        dom.popValue.textContent = String(state.nAgents);
+        await initSimulation();
+      });
+
+      dom.paSlider.addEventListener('input', (e) => {
+        state.pa = parseFloat(e.target.value);
+        dom.paValue.textContent = state.pa.toFixed(2);
+        updateUI();
+        syncPaConfig().catch(console.error);
+      });
+
+      dom.speedSlider.addEventListener('input', (e) => {
+        state.speed = parseInt(e.target.value, 10);
+        dom.speedValue.textContent = `${state.speed} iter/s`;
+      });
+
+      window.addEventListener('resize', () => {
+        renderCSCanvas();
+        renderGWOCanvas();
+        renderChart();
+      });
+
+      function loop(timestamp) {
+        if (!state.lastFrameTime) state.lastFrameTime = timestamp;
+        const dt = Math.min(0.1, (timestamp - state.lastFrameTime) / 1000);
+        state.lastFrameTime = timestamp;
+
+        if (state.isRunning && !state.isStepping) {
+          state.accumulatedTime += dt;
+          const interval = 1 / Math.max(1, state.speed);
+          if (state.accumulatedTime >= interval) {
+            state.accumulatedTime = state.accumulatedTime % interval;
+            stepIteration().catch(console.error);
+          }
+        }
+
+        requestAnimationFrame(loop);
+      }
+
+      buildHeatmap();
+      initSimulation()
+        .then(() => {
+          requestAnimationFrame(loop);
+        })
+        .catch(console.error);
+    })();
+  </script>
+</body>
+</html>
